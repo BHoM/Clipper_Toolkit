@@ -21,7 +21,7 @@
  */
 
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
+using BH.Engine.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using Clipper2Lib;
@@ -59,12 +59,9 @@ namespace BH.Engine.Clipper
 
             if (plane == null)
             {
-                plane = polyline.FitPlane();
-                if (plane == null || polyline.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
-                {
-                    Base.Compute.RecordError("Clipper Offset method only works for planar polylines.");
+                plane = polyline.Plane(tolerance);
+                if (plane == null)
                     return null;
-                }
             }
 
             // Find orientation matrix to the global XY plane
@@ -73,7 +70,7 @@ namespace BH.Engine.Clipper
                 return null;
 
             // Transform polyline to XY plane and prepare for Clipper2
-            Polyline polylineOnXY = polyline.OpenPolylineOnXY(orientation);
+            Polyline polylineOnXY = polyline.PrepareForClipper(orientation, tolerance);
 
             // Scale is set to run the offset at a much larger scale for precision
             double scale = 1 / tolerance;

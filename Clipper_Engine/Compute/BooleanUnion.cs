@@ -21,7 +21,6 @@
  */
 
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using Clipper2Lib;
@@ -61,8 +60,11 @@ namespace BH.Engine.Clipper
 
             if (plane == null)
             {
-                plane = validPolylines[0].FitPlane();
-                if (plane == null || validPolylines.Any(x => x.ControlPoints.Any(y => !y.IsInPlane(plane, tolerance))))
+                plane = validPolylines[0].Plane(tolerance);
+                if (plane == null)
+                    return new List<Polyline>();
+
+                if (validPolylines.Skip(1).Any(x => x.ControlPoints.Any(y => !y.IsInPlane(plane, tolerance))))
                 {
                     Base.Compute.RecordError("Clipper BooleanUnion method only works for coplanar polylines.");
                     return new List<Polyline>();
@@ -75,7 +77,7 @@ namespace BH.Engine.Clipper
                 return new List<Polyline>();
 
             // Transform all polylines to the global XY plane
-            List<Polyline> polylinesOnXY = validPolylines.Select(x => x.OpenPolylineOnXY(orientation)).ToList();
+            List<Polyline> polylinesOnXY = validPolylines.Select(x => x.PrepareForClipper(orientation, tolerance)).ToList();
 
             // Scale is set to run the union at a much larger scale for precision
             double scale = 1 / tolerance;

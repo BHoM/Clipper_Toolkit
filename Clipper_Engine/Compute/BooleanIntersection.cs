@@ -21,7 +21,6 @@
  */
 
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using Clipper2Lib;
@@ -56,12 +55,9 @@ namespace BH.Engine.Clipper
 
             if (plane == null)
             {
-                plane = poly1.FitPlane();
-                if (plane == null || poly1.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
-                {
-                    Base.Compute.RecordError("Clipper BooleanIntersection method only works for coplanar polylines.");
+                plane = poly1.Plane(tolerance);
+                if (plane == null)
                     return null;
-                }
 
                 if (poly2.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
                 {
@@ -76,8 +72,8 @@ namespace BH.Engine.Clipper
                 return null;
 
             // Transform both polylines to the global XY plane.
-            Polyline pLine1OnXY = poly1.OpenPolylineOnXY(orientation);
-            Polyline pLine2OnXY = poly2.OpenPolylineOnXY(orientation);
+            Polyline pLine1OnXY = poly1.PrepareForClipper(orientation, tolerance);
+            Polyline pLine2OnXY = poly2.PrepareForClipper(orientation, tolerance);
 
             // Scale is set to run the intersection at a much larger scale for precision
             double scale = 1 / tolerance;

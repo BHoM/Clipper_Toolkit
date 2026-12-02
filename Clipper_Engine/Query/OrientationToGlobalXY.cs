@@ -20,15 +20,16 @@
  * along with this code. If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.      
  */
 
+using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using BH.oM.Geometry.CoordinateSystem;
 using System.ComponentModel;
 using System.Linq;
 
-namespace BH.Engine.Geometry.Clipper
+namespace BH.Engine.Clipper
 {
-    public static partial class Modify
+    public static partial class Query
     {
         /***************************************************/
         /****               Public Methods              ****/
@@ -41,7 +42,25 @@ namespace BH.Engine.Geometry.Clipper
         [Output("orientationMatrix", "A BHoM TransformMatrix that orients the plane to the global XY plane.")]
         public static TransformMatrix OrientationToGlobalXY(this Polyline planarCurve, Plane plane, double tolerance)
         {
+            if (planarCurve?.ControlPoints == null || planarCurve.ControlPoints.Count < 2)
+            {
+                Base.Compute.RecordError("Polyline is null or has fewer than two control points, so it can't be oriented to the global XY plane.");
+                return null;
+            }
+
+            if (plane?.Origin == null || plane.Normal == null)
+            {
+                Base.Compute.RecordError("Plane is null or has a null origin or normal, so it can't be oriented to the global XY plane.");
+                return null;
+            }
+
             double sqTol = tolerance * tolerance;
+            if (plane.Normal.SquareLength() == 0)
+            {
+                Base.Compute.RecordError("Plane normal has zero length, so the plane can't be oriented to the global XY plane.");
+                return null;
+            }
+
             Vector normal = plane.Normal.Normalise();
 
             Vector x = null;

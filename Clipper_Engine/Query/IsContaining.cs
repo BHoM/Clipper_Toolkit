@@ -21,9 +21,10 @@
  */
 
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
+using Clipper2Lib;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -36,162 +37,258 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Check if a polyline contains a list of points using Clipper2 for efficient point-in-polygon testing.")]
-        [Input("region", "The outer polyline to test against.")]
-        [Input("points", "List of points to check if they are contained within the outer polyline.")]
+        [Description("Checks, for each point, whether it is contained within a closed polyline region, using Clipper2 for efficient point-in-polygon testing.")]
+        [Input("region", "The closed polyline region to test against.")]
+        [Input("points", "Points to check for containment within the region.")]
         [Input("plane", "If null, the plane is fitted from the region and points that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("acceptOnEdge", "Whether to consider points exactly on the polygon edge as contained.")]
+        [Input("acceptOnEdge", "Whether to consider points on the boundary of the region as contained.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
-        [Output("contains", "True if all points are contained within the outer polyline, false otherwise.")]
+        [Output("contains", "One value per input point, in input order: true if the point is contained within the region. All values are false if the region is invalid.")]
         [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Point>, BH.oM.Geometry.Plane, System.Boolean, System.Double)")]
-        public static bool IsContaining(this Polyline region, List<Point> points, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
+        public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Point> points, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
-            if (region == null || points == null || region.ControlPoints.Count < 3 || points.Count == 0 || !region.IsClosed(tolerance))
-                return false;
-
-            if (plane == null)
+            if (points == null)
             {
-                plane = region.FittedPlane(tolerance);
-                if (plane == null || points.Any(x => !x.IsInPlane(plane, tolerance)))
-                    return false;
+                Base.Compute.RecordError("Points are null, so their containment can't be checked.");
+                yield break;
             }
 
-            TransformMatrix orientation = region.OrientationToGlobalXY(plane, tolerance);
-            if (orientation == null)
-                return false;
-
-            Polyline regionOnXY = region.FlattenedOnXY(orientation);
-            return regionOnXY.IsContainingOnXY(points.Select(x => x.FlattenedOnXY(orientation)), acceptOnEdge, tolerance);
-        }
-
-        /***************************************************/
-
-        [Description("Check if a polyline contains a point using Clipper2 for efficient point-in-polygon testing.")]
-        [Input("region", "The outer polyline to test against.")]
-        [Input("point", "Point to check if it is contained within the outer polyline.")]
-        [Input("plane", "If null, the plane is fitted from the region and a point that does not lie on it is not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("acceptOnEdge", "Whether to consider a point exactly on the polygon edge as contained.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
-        [Output("contains", "True if the point is contained within the outer polyline, false otherwise.")]
-        public static bool IsContaining(this Polyline region, Point point, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
-        {
-            if (point == null)
-                return false;
-
-            return region.IsContaining(new List<Point> { point }, plane, acceptOnEdge, tolerance);
-        }
-
-        /***************************************************/
-
-        [Description("Check if a polyline contains a whole line. The line is split where it meets the boundary of the region and each resulting piece is tested with Clipper2 point-in-polygon.")]
-        [Input("region", "The outer polyline to test against.")]
-        [Input("line", "Line to check if it is contained within the outer polyline.")]
-        [Input("plane", "If null, the plane is fitted from the region and a line that does not lie on it is not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("acceptOnEdge", "Whether to consider a line touching or running along the polygon edge as contained.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
-        [Output("contains", "True if the whole line is contained within the outer polyline, false otherwise.")]
-        public static bool IsContaining(this Polyline region, Line line, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
-        {
-            if (region == null || line == null || region.ControlPoints.Count < 3 || !region.IsClosed(tolerance))
-                return false;
-
-            if (plane == null)
+            bool checkInPlane = plane == null;
+            TransformMatrix orientation = null;
+            if (region?.ControlPoints == null || region.ControlPoints.Count < 3 || !region.IsClosed(tolerance))
+                Base.Compute.RecordError("The region needs to be a closed polyline with at least 3 control points.");
+            else
             {
-                plane = region.FittedPlane(tolerance);
-                if (plane == null || !line.Start.IsInPlane(plane, tolerance) || !line.End.IsInPlane(plane, tolerance))
-                    return false;
-            }
-
-            TransformMatrix orientation = region.OrientationToGlobalXY(plane, tolerance);
-            if (orientation == null)
-                return false;
-
-            Polyline regionOnXY = region.FlattenedOnXY(orientation);
-            Line lineOnXY = line.FlattenedOnXY(orientation);
-
-            List<double> parameters = regionOnXY.SplitParameters(lineOnXY, tolerance);
-            if (!acceptOnEdge && parameters.Count > 2)
-                return false;
-
-            return regionOnXY.IsContainingOnXY(lineOnXY.SamplePoints(parameters, tolerance), acceptOnEdge, tolerance);
-        }
-
-        /***************************************************/
-
-        [Description("Returns true if the reference polyline is fully contained within the region polyline.")]
-        [Input("region", "The outer polyline region to test for containment.")]
-        [Input("refRegion", "The reference polyline to check if it is fully contained within the region.")]
-        [Input("plane", "If null, the plane is fitted from the region and both polylines must lie on it. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("tolerance", "The geometric tolerance for coplanarity and containment checks.")]
-        [Input("acceptOnEdge", "If false, the reference polyline must lie strictly inside the region: any of its vertices on the boundary of the region makes the result false.")]
-        [Output("contains", "True if the reference polyline is fully contained within the region polyline; otherwise, false.")]
-        [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, BH.oM.Geometry.Polyline, BH.oM.Geometry.Plane, System.Double)")]
-        public static bool IsContaining(this Polyline region, Polyline refRegion, Plane plane = null, double tolerance = Tolerance.Distance, bool acceptOnEdge = true)
-        {
-            if (region == null || refRegion == null || region.ControlPoints.Count < 3 || refRegion.ControlPoints.Count < 3)
-                return false;
-
-            if (!region.IsClosed(tolerance) || !refRegion.IsClosed(tolerance))
-                return false;
-
-            if (plane == null)
-            {
-                plane = region.FittedPlane(tolerance);
                 if (plane == null)
-                    return false;
+                    plane = region.Plane(tolerance);
 
-                if (refRegion.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
+                if (plane != null)
+                    orientation = region.OrientationToGlobalXY(plane, tolerance);
+            }
+
+            if (orientation == null)
+            {
+                foreach (Point point in points)
+                    yield return false;
+
+                yield break;
+            }
+
+            //Clipper2 needs the region without its closing point, while the edges need it closed.
+            double scale = 1 / tolerance;
+            Polyline openRegionOnXY = region.PrepareForClipper(orientation, tolerance);
+            Path64 regionPath = openRegionOnXY.ToClipPath(scale);
+            BoundingBox regionBox = openRegionOnXY.Bounds();
+            List<Line> edgesOnXY = openRegionOnXY.Close(tolerance).SubParts();
+
+            foreach (Point point in points)
+            {
+                if (point == null || (checkInPlane && !point.IsInPlane(plane, tolerance)))
+                    yield return false;
+                else
+                    yield return regionPath.IsContainingOnXY(regionBox, edgesOnXY, point.PrepareForClipper(orientation), acceptOnEdge, scale, tolerance);
+            }
+        }
+
+        /***************************************************/
+
+        [Description("Checks, for each line, whether it is fully contained within a closed polyline region.")]
+        [Input("region", "The closed polyline region to test against.")]
+        [Input("lines", "Lines to check for containment within the region.")]
+        [Input("plane", "If null, the plane is fitted from the region and lines that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Input("acceptOnEdge", "Whether to consider a line touching or running along the boundary of the region as contained.")]
+        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
+        [Output("contains", "One value per input line, in input order: true if the whole line is contained within the region. All values are false if the region is invalid.")]
+        public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Line> lines, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
+        {
+            if (lines == null)
+            {
+                Base.Compute.RecordError("Lines are null, so their containment can't be checked.");
+                yield break;
+            }
+
+            bool checkInPlane = plane == null;
+            TransformMatrix orientation = null;
+            if (region?.ControlPoints == null || region.ControlPoints.Count < 3 || !region.IsClosed(tolerance))
+                Base.Compute.RecordError("The region needs to be a closed polyline with at least 3 control points.");
+            else
+            {
+                if (plane == null)
+                    plane = region.Plane(tolerance);
+
+                if (plane != null)
+                    orientation = region.OrientationToGlobalXY(plane, tolerance);
+            }
+
+            if (orientation == null)
+            {
+                foreach (Line line in lines)
+                    yield return false;
+
+                yield break;
+            }
+
+            //Clipper2 needs the region without its closing point, while the edges need it closed.
+            double scale = 1 / tolerance;
+            Polyline openRegionOnXY = region.PrepareForClipper(orientation, tolerance);
+            Path64 regionPath = openRegionOnXY.ToClipPath(scale);
+            BoundingBox regionBox = openRegionOnXY.Bounds();
+            List<Line> edgesOnXY = openRegionOnXY.Close(tolerance).SubParts();
+
+            foreach (Line line in lines)
+            {
+                if (line?.Start == null || line.End == null || (checkInPlane && (!line.Start.IsInPlane(plane, tolerance) || !line.End.IsInPlane(plane, tolerance))))
                 {
-                    Base.Compute.RecordError("Clipper IsContaining method only works for coplanar polylines.");
-                    return false;
+                    yield return false;
+                    continue;
                 }
+
+                //Ends first, as they are cheap to check and most lines that are not contained fail on them.
+                Line lineOnXY = line.PrepareForClipper(orientation);
+                yield return regionPath.IsContainingOnXY(regionBox, edgesOnXY, lineOnXY.Start, acceptOnEdge, scale, tolerance)
+                    && regionPath.IsContainingOnXY(regionBox, edgesOnXY, lineOnXY.End, acceptOnEdge, scale, tolerance)
+                    && regionPath.IsContainingOnXY(regionBox, edgesOnXY, lineOnXY, acceptOnEdge, scale, tolerance);
             }
-
-            if (!region.IsContaining(refRegion.ControlPoints, plane, acceptOnEdge, tolerance))
-                return false;
-
-            //If refRegion sits fully inside the outer region, the boolean difference result should be empty
-            return refRegion.BooleanDifference(new List<Polyline> { region }, plane, tolerance)?.Count == 0;
         }
 
         /***************************************************/
 
-        [Description("Check if a polyline contains a list of reference polylines using Clipper2 for efficient polygon-in-polygon testing.")]
-        [Input("region", "The outer polyline to test against.")]
-        [Input("refRegions", "List of polylines to check if they are contained within the outer polyline.")]
-        [Input("plane", "If null, the plane is fitted from the region and all polylines must lie on it. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Description("Checks, for each reference polyline, whether it is fully contained within a closed polyline region, using Clipper2 for efficient polygon-in-polygon testing.")]
+        [Input("region", "The closed polyline region to test against.")]
+        [Input("refRegions", "Closed polylines to check for containment within the region.")]
+        [Input("plane", "If null, the plane is fitted from the region and reference polylines that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Input("acceptOnEdge", "If false, a reference polyline must lie strictly inside the region: touching the boundary of the region makes it not contained.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
-        [Output("contains", "True if all reference polylines are fully contained within the region polyline, false otherwise.")]
+        [Output("contains", "One value per input reference polyline, in input order: true if it is fully contained within the region. All values are false if the region is invalid.")]
         [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Polyline>, BH.oM.Geometry.Plane, System.Double)")]
-        public static bool IsContaining(this Polyline region, List<Polyline> refRegions, Plane plane = null, double tolerance = Tolerance.Distance)
+        public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Polyline> refRegions, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
-            if (region == null || refRegions == null)
-                return false;
-
-            if (plane == null)
+            if (refRegions == null)
             {
-                plane = region.FittedPlane(tolerance);
-                if (plane == null)
-                    return false;
+                Base.Compute.RecordError("Reference regions are null, so their containment can't be checked.");
+                yield break;
             }
 
-            return refRegions.All(x => region.IsContaining(x, plane, tolerance));
+            bool checkInPlane = plane == null;
+            TransformMatrix orientation = null;
+            if (region?.ControlPoints == null || region.ControlPoints.Count < 3 || !region.IsClosed(tolerance))
+                Base.Compute.RecordError("The region needs to be a closed polyline with at least 3 control points.");
+            else
+            {
+                if (plane == null)
+                    plane = region.Plane(tolerance);
+
+                if (plane != null)
+                    orientation = region.OrientationToGlobalXY(plane, tolerance);
+            }
+
+            if (orientation == null)
+            {
+                foreach (Polyline refRegion in refRegions)
+                    yield return false;
+
+                yield break;
+            }
+
+            //Clipper2 needs the region without its closing point, while the edges need it closed.
+            double scale = 1 / tolerance;
+            Polyline openRegionOnXY = region.PrepareForClipper(orientation, tolerance);
+            Path64 regionPath = openRegionOnXY.ToClipPath(scale);
+            BoundingBox regionBox = openRegionOnXY.Bounds();
+            List<Line> edgesOnXY = openRegionOnXY.Close(tolerance).SubParts();
+
+            foreach (Polyline refRegion in refRegions)
+            {
+                if (refRegion?.ControlPoints == null || refRegion.ControlPoints.Count < 3 || !refRegion.IsClosed(tolerance) || (checkInPlane && refRegion.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance))))
+                {
+                    yield return false;
+                    continue;
+                }
+
+                //Vertices first, each checked once, then the edges between them.
+                Polyline openRefRegionOnXY = refRegion.PrepareForClipper(orientation, tolerance);
+                yield return openRefRegionOnXY.ControlPoints.All(x => regionPath.IsContainingOnXY(regionBox, edgesOnXY, x, acceptOnEdge, scale, tolerance))
+                    && openRefRegionOnXY.Close(tolerance).SubParts().All(x => regionPath.IsContainingOnXY(regionBox, edgesOnXY, x, acceptOnEdge, scale, tolerance));
+            }
         }
+
 
         /***************************************************/
         /****              Private methods              ****/
         /***************************************************/
 
-        private static Plane FittedPlane(this Polyline region, double tolerance)
+        //Points within tolerance of the boundary are classified with tolerance, because rounding to the Clipper2 integer grid moves points lying on diagonal edges inside or outside.
+        //Points further than tolerance from the boundary are classified by Clipper2.
+        private static bool IsContainingOnXY(this Path64 regionPath, BoundingBox regionBox, List<Line> edgesOnXY, Point pointOnXY, bool acceptOnEdge, double scale, double tolerance)
         {
-            Plane plane = region.FitPlane(tolerance);
-            if (plane == null || region.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
+            double x = pointOnXY.X;
+            double y = pointOnXY.Y;
+            if (x < regionBox.Min.X - tolerance || x > regionBox.Max.X + tolerance || y < regionBox.Min.Y - tolerance || y > regionBox.Max.Y + tolerance)
+                return false;
+
+            double squareTolerance = tolerance * tolerance;
+            foreach (Line edge in edgesOnXY)
             {
-                Base.Compute.RecordError("No plane was supplied and the region is not planar, so the Clipper method can't be computed.");
-                return null;
+                double sx = edge.Start.X;
+                double sy = edge.Start.Y;
+                double ex = edge.End.X;
+                double ey = edge.End.Y;
+
+                //Point further than tolerance from the bounding box of the edge.
+                if ((x < sx - tolerance && x < ex - tolerance) || (x > sx + tolerance && x > ex + tolerance) || (y < sy - tolerance && y < ey - tolerance) || (y > sy + tolerance && y > ey + tolerance))
+                    continue;
+
+                double dx = ex - sx;
+                double dy = ey - sy;
+                double px = x - sx;
+                double py = y - sy;
+                double squareLength = dx * dx + dy * dy;
+                double t = squareLength == 0 ? 0 : Math.Max(0, Math.Min(1, (px * dx + py * dy) / squareLength));
+                double qx = px - t * dx;
+                double qy = py - t * dy;
+                if (qx * qx + qy * qy <= squareTolerance)
+                    return acceptOnEdge;
             }
 
-            return plane;
+            return Clipper2Lib.Clipper.PointInPolygon(pointOnXY.ToPoint64(scale), regionPath) == PointInPolygonResult.IsInside;
+        }
+
+        /***************************************************/
+
+        //Checks whether a line with both of its ends contained in the region does not leave the region between them.
+        private static bool IsContainingOnXY(this Path64 regionPath, BoundingBox regionBox, List<Line> edgesOnXY, Line lineOnXY, bool acceptOnEdge, double scale, double tolerance)
+        {
+            //Ends strictly inside and no contact with the boundary between them means the line stays inside.
+            if (!acceptOnEdge)
+                return lineOnXY.IntersectionParameters(edgesOnXY, tolerance, true).Count == 2;
+
+            //Each piece between consecutive contacts with the boundary is either inside or outside as a whole, so its midpoint decides.
+            List<double> parameters = lineOnXY.IntersectionParameters(edgesOnXY, tolerance);
+            return lineOnXY.PieceMidPoints(parameters, tolerance).All(x => regionPath.IsContainingOnXY(regionBox, edgesOnXY, x, true, scale, tolerance));
+        }
+
+        /***************************************************/
+
+        //Midpoints of the pieces of the line between consecutive split parameters, skipping pieces shorter than the tolerance.
+        //Yielded lazily, so that the consumer can stop at the first midpoint that decides.
+        private static IEnumerable<Point> PieceMidPoints(this Line line, List<double> parameters, double tolerance)
+        {
+            double sx = line.Start.X;
+            double sy = line.Start.Y;
+            double sz = line.Start.Z;
+            double dx = line.End.X - sx;
+            double dy = line.End.Y - sy;
+            double dz = line.End.Z - sz;
+            double minParameterStep = tolerance / Math.Sqrt(dx * dx + dy * dy + dz * dz);
+
+            for (int i = 0; i < parameters.Count - 1; i++)
+            {
+                if (parameters[i + 1] - parameters[i] <= minParameterStep)
+                    continue;
+
+                double t = (parameters[i] + parameters[i + 1]) * 0.5;
+                yield return new Point { X = sx + dx * t, Y = sy + dy * t, Z = sz + dz * t };
+            }
         }
 
         /***************************************************/

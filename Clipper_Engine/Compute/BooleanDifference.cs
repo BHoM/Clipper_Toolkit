@@ -20,8 +20,8 @@
  * along with this code. If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.      
  */
 
+using BH.Engine.Base;
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using Clipper2Lib;
@@ -37,40 +37,41 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Perform a boolean difference operation between a main region and a list of reference regions using Clipper2. Reference regions that do not lie on the subject plane are skipped, and the subject is kept.")]
-        [Input("region", "The main polyline region to subtract from.")]
-        [Input("refRegions", "List of reference polylines to subtract from the main region. Regions off the subject plane are ignored.")]
+        [Description("Perform a boolean difference operation between a main region and a list of reference regions using Clipper2. Reference regions that are open or do not lie on the subject plane are skipped, and the subject is kept.")]
+        [Input("region", "The main closed polyline region to subtract from.")]
+        [Input("refRegions", "List of reference polylines to subtract from the main region. Open regions and regions off the subject plane are ignored.")]
         [Input("plane", "If null, processing is in 2D (the plane is fitted from the main region). If not null, 3D geometry is processed using this plane.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision. Default is Tolerance.Distance.")]
         [Output("result", "List of polylines representing the difference (main region minus reference regions).")]
         public static List<Polyline> BooleanDifference(this Polyline region, List<Polyline> refRegions, Plane plane = null, double tolerance = Tolerance.Distance)
         {
-            if (region == null || refRegions == null || region.ControlPoints.Count < 3)
+            if (region?.ControlPoints == null || region.ControlPoints.Count < 3 || region.ControlPoints.Any(x => x == null) || refRegions == null)
                 return null;
 
-            List<Polyline> clipRegions = refRegions.Where(x => x != null && x.ControlPoints.Count >= 3).ToList();
+            if (!region.IsClosed(tolerance))
+            {
+                Base.Compute.RecordError("Boolean Difference works on closed regions.");
+                return null;
+            }
+
+            List<Polyline> nonNull = refRegions.Where(x => x?.ControlPoints != null && x.ControlPoints.Count >= 3 && x.ControlPoints.All(y => y != null)).ToList();
+            List<Polyline> clipRegions = nonNull.Where(x => x.IsClosed(tolerance)).ToList();
+            if (clipRegions.Count < nonNull.Count)
+                Base.Compute.RecordWarning("Boolean Difference works on closed regions: open reference regions were ignored.");
+
             if (clipRegions.Count == 0)
-                return new List<Polyline> { region };
+                return new List<Polyline> { region.DeepClone() };
 
             if (plane == null)
             {
-                plane = region.FitPlane();
-                if (plane == null || region.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
-                {
-                    Base.Compute.RecordError("Clipper BooleanDifference method only works for coplanar polylines.");
+                plane = region.Plane(tolerance);
+                if (plane == null)
                     return null;
-                }
 
                 // An opening on another plane must not discard the subject. Subtract only the clips that lie on this plane.
-                clipRegions = clipRegions.Where(x => x.ControlPoints.All(y => y != null && y.IsInPlane(plane, tolerance))).ToList();
+                clipRegions = clipRegions.Where(x => x.ControlPoints.All(y => y.IsInPlane(plane, tolerance))).ToList();
                 if (clipRegions.Count == 0)
-                    return new List<Polyline> { region };
-            }
-
-            if (!region.IsClosed(tolerance) || clipRegions.Any(x => !x.IsClosed(tolerance)))
-            {
-                Base.Compute.RecordError("Boolean Difference works on closed regions.");
-                return new List<Polyline> { region };
+                    return new List<Polyline> { region.DeepClone() };
             }
 
             // Find the orientation matrix to the global XY plane
@@ -79,7 +80,7 @@ namespace BH.Engine.Clipper
                 return null;
 
             // Transform main region to the global XY plane
-            Polyline regionOnXY = region.OpenPolylineOnXY(orientation);
+            Polyline regionOnXY = region.PrepareForClipper(orientation, tolerance);
 
             // Scale is set to run the difference at a much larger scale for precision
             double scale = 1 / tolerance;
@@ -88,7 +89,7 @@ namespace BH.Engine.Clipper
             Paths64 clipPaths = new Paths64();
             foreach (Polyline refRegion in clipRegions)
             {
-                Polyline refRegionOnXY = refRegion.OpenPolylineOnXY(orientation);
+                Polyline refRegionOnXY = refRegion.PrepareForClipper(orientation, tolerance);
                 clipPaths.Add(refRegionOnXY.ToClipPath(scale));
             }
 

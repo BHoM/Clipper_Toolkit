@@ -23,6 +23,7 @@
 using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
+using Clipper2Lib;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -35,53 +36,120 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Checks if a point is inside the outer boundary of a planar surface but not inside one of its holes. A point on the outer boundary or on the boundary of a hole counts as being on the face.")]
-        [Input("point", "A point that is potentially on the planar surface.")]
-        [Input("surface", "A planar surface with polyline boundaries that can have internal boundaries/holes.")]
-        [Input("plane", "If null, the point needs to lie in the plane of the surface and within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Description("Checks, for each point, whether it is inside the outer boundary of a planar surface but not inside one of its holes. A point on the outer boundary or on the boundary of a hole counts as being on the face.")]
+        [Input("points", "Points that are potentially on the planar surface.")]
+        [Input("surface", "A planar surface with polyline boundaries that can have inner boundaries/holes.")]
+        [Input("plane", "If null, the points need to lie in the plane of the surface and within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("tolerance", "Distance tolerance for the planarity and containment checks.")]
-        [Output("isOnFace", "True if the point is inside the outer boundary and not inside a hole.")]
-        public static bool IsOnFace(this Point point, PlanarSurface surface, Plane plane = null, double tolerance = Tolerance.Distance)
+        [Output("isOnFace", "One value per input point, in input order: true if the point is inside the outer boundary and not inside a hole. All values are false if the surface is invalid.")]
+        public static IEnumerable<bool> IsOnFace(this IEnumerable<Point> points, PlanarSurface surface, Plane plane = null, double tolerance = Tolerance.Distance)
         {
-            if (point == null || surface == null)
-                return false;
+            if (points == null)
+            {
+                Base.Compute.RecordError("Points are null, so it can't be checked whether they are on the face.");
+                yield break;
+            }
 
-            Polyline outer = surface.ExternalBoundary as Polyline;
-            List<Polyline> inner = surface.InternalBoundaries?.Select(x => x as Polyline).ToList() ?? new List<Polyline>();
+            Polyline outer = surface?.ExternalBoundary as Polyline;
+            List<Polyline> inner = surface?.InternalBoundaries?.Select(x => x as Polyline).ToList() ?? new List<Polyline>();
             if (outer == null || inner.Any(x => x == null))
             {
                 Base.Compute.RecordError("Clipper IsOnFace method only works for planar surfaces with polyline boundaries.");
-                return false;
+                foreach (Point point in points)
+                    yield return false;
+
+                yield break;
             }
 
-            return point.IsOnFace(outer, inner, plane, tolerance);
+            foreach (bool isOnFace in points.IsOnFace(outer, inner, plane, tolerance))
+                yield return isOnFace;
         }
 
         /***************************************************/
 
-        [Description("Checks if a point is inside an outer region but not inside one of the inner regions (holes). A point on the outer boundary or on the boundary of a hole counts as being on the face.")]
-        [Input("point", "A point that is potentially on the face.")]
+        [Description("Checks, for each point, whether it is inside an outer region but not inside one of the inner regions (holes). A point on the outer boundary or on the boundary of a hole counts as being on the face.")]
+        [Input("points", "Points that are potentially on the face.")]
         [Input("outer", "Closed polyline defining the outer boundary of the face.")]
         [Input("inner", "Closed polylines defining the holes of the face.")]
-        [Input("plane", "If null, the point needs to lie in the plane of the outer region and within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Input("plane", "If null, the points and the holes need to lie in the plane of the outer region, and the points within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("tolerance", "Distance tolerance for the planarity and containment checks.")]
-        [Output("isOnFace", "True if the point is inside the outer region and not inside a hole.")]
-        public static bool IsOnFace(this Point point, Polyline outer, List<Polyline> inner, Plane plane = null, double tolerance = Tolerance.Distance)
+        [Output("isOnFace", "One value per input point, in input order: true if the point is inside the outer region and not inside a hole. All values are false if the outer region or any of the holes is invalid.")]
+        public static IEnumerable<bool> IsOnFace(this IEnumerable<Point> points, Polyline outer, List<Polyline> inner, Plane plane = null, double tolerance = Tolerance.Distance)
         {
-            if (point == null || outer == null)
-                return false;
-
-            if (plane == null)
+            if (points == null)
             {
-                plane = outer.FittedPlane(tolerance);
-                if (plane == null || !point.IsInPlane(plane, tolerance))
-                    return false;
+                Base.Compute.RecordError("Points are null, so it can't be checked whether they are on the face.");
+                yield break;
             }
 
-            if (!outer.IsContaining(point, plane, true, tolerance))
-                return false;
+            inner = inner?.Where(x => x != null).ToList() ?? new List<Polyline>();
 
-            return inner == null || inner.All(x => x == null || !x.IsContaining(point, plane, false, tolerance));
+            bool checkInPlane = plane == null;
+            TransformMatrix orientation = null;
+            if (outer?.ControlPoints == null || outer.ControlPoints.Count < 3 || !outer.IsClosed(tolerance)
+                || inner.Any(x => x.ControlPoints == null || x.ControlPoints.Count < 3 || !x.IsClosed(tolerance)))
+                Base.Compute.RecordError("The outer region and all holes of the face need to be closed polylines with at least 3 control points.");
+            else
+            {
+                if (plane == null)
+                {
+                    plane = outer.Plane(tolerance);
+
+                    //The holes are checked against the plane of the outer region rather than their own, so they need to lie on it.
+                    if (plane != null && inner.Any(x => x.ControlPoints.Any(y => !y.IsInPlane(plane, tolerance))))
+                    {
+                        Base.Compute.RecordError("Clipper IsOnFace method only works for holes coplanar with the outer region.");
+                        plane = null;
+                    }
+                }
+
+                if (plane != null)
+                    orientation = outer.OrientationToGlobalXY(plane, tolerance);
+            }
+
+            if (orientation == null)
+            {
+                foreach (Point point in points)
+                    yield return false;
+
+                yield break;
+            }
+
+            //Clipper2 needs the regions without their closing points, while the edges need them closed.
+            double scale = 1 / tolerance;
+            Polyline openOuterOnXY = outer.PrepareForClipper(orientation, tolerance);
+            Path64 outerPath = openOuterOnXY.ToClipPath(scale);
+            BoundingBox outerBox = openOuterOnXY.Bounds();
+            List<Line> outerEdgesOnXY = openOuterOnXY.Close(tolerance).SubParts();
+
+            List<Polyline> openInnerOnXY = inner.Select(x => x.PrepareForClipper(orientation, tolerance)).ToList();
+            List<Path64> innerPaths = openInnerOnXY.Select(x => x.ToClipPath(scale)).ToList();
+            List<BoundingBox> innerBoxes = openInnerOnXY.Select(x => x.Bounds()).ToList();
+            List<List<Line>> innerEdgesOnXY = openInnerOnXY.Select(x => x.Close(tolerance).SubParts()).ToList();
+
+            foreach (Point point in points)
+            {
+                if (point == null || (checkInPlane && !point.IsInPlane(plane, tolerance)))
+                {
+                    yield return false;
+                    continue;
+                }
+
+                Point pointOnXY = point.PrepareForClipper(orientation);
+                if (!outerPath.IsContainingOnXY(outerBox, outerEdgesOnXY, pointOnXY, true, scale, tolerance))
+                {
+                    yield return false;
+                    continue;
+                }
+
+                bool isInHole = false;
+                for (int i = 0; i < innerPaths.Count && !isInHole; i++)
+                {
+                    isInHole = innerPaths[i].IsContainingOnXY(innerBoxes[i], innerEdgesOnXY[i], pointOnXY, false, scale, tolerance);
+                }
+
+                yield return !isInHole;
+            }
         }
 
         /***************************************************/
