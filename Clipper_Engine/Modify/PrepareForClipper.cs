@@ -33,11 +33,12 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Transform a polyline to the global XY plane and remove the last point for Clipper2 compatibility.")]
-        [Input("pLine", "The polyline to transform and open.")]
-        [Input("orientation", "The transformation matrix to apply.")]
+        [Description("Orients a polyline to the global XY plane and projects it onto that plane by dropping its Z coordinates. If the polyline is closed, its last point is removed, because Clipper2 expects implicitly closed paths.")]
+        [Input("pLine", "The polyline to prepare for Clipper2.")]
+        [Input("orientation", "The transformation matrix that orients the plane of the geometry to the global XY plane.")]
         [Input("tolerance", "Distance tolerance used to check whether the polyline is closed.")]
-        [Output("polyline", "The transformed polyline with the last point removed for Clipper2.")]
+        [Output("polyline", "The polyline on the global XY plane, without its last point if it is closed.")]
+        [PreviousVersion("10.0", "BH.Engine.Clipper.Query.OpenPolylineOnXY(BH.oM.Geometry.Polyline, BH.oM.Geometry.TransformMatrix, System.Double)")]
         public static Polyline PrepareForClipper(this Polyline pLine, TransformMatrix orientation, double tolerance = Tolerance.Distance)
         {
             Polyline pLineOnXY = pLine.Transform(orientation);
@@ -56,7 +57,10 @@ namespace BH.Engine.Clipper
 
         /***************************************************/
 
-        //Geometry oriented to the global XY plane, with its Z coordinate dropped, i.e. projected onto the plane the orientation was computed for.
+        [Description("Orients a point to the global XY plane and projects it onto that plane by dropping its Z coordinate.")]
+        [Input("point", "The point to prepare for Clipper2.")]
+        [Input("orientation", "The transformation matrix that orients the plane of the geometry to the global XY plane.")]
+        [Output("point", "The point on the global XY plane.")]
         public static Point PrepareForClipper(this Point point, TransformMatrix orientation)
         {
             Point pointOnXY = point.Transform(orientation);
@@ -66,6 +70,10 @@ namespace BH.Engine.Clipper
 
         /***************************************************/
 
+        [Description("Orients a line to the global XY plane and projects it onto that plane by dropping the Z coordinates of its ends.")]
+        [Input("line", "The line to prepare for Clipper2.")]
+        [Input("orientation", "The transformation matrix that orients the plane of the geometry to the global XY plane.")]
+        [Output("line", "The line on the global XY plane.")]
         public static Line PrepareForClipper(this Line line, TransformMatrix orientation)
         {
             return new Line { Start = line.Start.PrepareForClipper(orientation), End = line.End.PrepareForClipper(orientation) };

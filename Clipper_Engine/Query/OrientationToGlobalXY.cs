@@ -35,11 +35,12 @@ namespace BH.Engine.Clipper
         /****               Public Methods              ****/
         /***************************************************/
 
-        [Description("Finds a transform matrix that orients a plane to the global XY plane. The in-plane X axis follows the first non-degenerate segment of the polyline projected onto the plane, so geometry lying off the plane is mapped as if it was projected onto the plane along its normal.")]
-        [Input("planarCurve", "A BHoM Polyline used to pick the in-plane X axis of the orientation.")]
+        [Description("Finds a transform matrix that orients a plane to the global XY plane: the origin of the plane is mapped to the global origin and its normal to the global Z axis. The in-plane X axis points from the first control point of the polyline towards the first other control point that does not project onto the same point of the plane. Geometry lying off the plane is mapped to a non-zero Z, so dropping its Z coordinate projects it onto the plane along its normal.")]
+        [Input("planarCurve", "A BHoM Polyline used to pick the in-plane X axis of the orientation. It does not need to lie on the plane.")]
         [Input("plane", "A BHoM Plane to orient to the global XY plane.")]
-        [Input("tolerance", "Tolerance to be used for computations.")]
-        [Output("orientationMatrix", "A BHoM TransformMatrix that orients the plane to the global XY plane.")]
+        [Input("tolerance", "Distance tolerance used to decide whether two control points project onto the same point of the plane.")]
+        [Output("orientationMatrix", "A BHoM TransformMatrix that orients the plane to the global XY plane. Null if the polyline or the plane is invalid, or if all control points project onto the same point of the plane.")]
+        [PreviousVersion("10.0", "BH.Engine.Geometry.Clipper.Modify.OrientationToGlobalXY(BH.oM.Geometry.Polyline, BH.oM.Geometry.Plane, System.Double)")]
         public static TransformMatrix OrientationToGlobalXY(this Polyline planarCurve, Plane plane, double tolerance)
         {
             if (planarCurve?.ControlPoints == null || planarCurve.ControlPoints.Count < 2)

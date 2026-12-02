@@ -36,10 +36,10 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Convert Clipper2 Paths64 back to BHoM Polylines with inverse transformation.")]
+        [Description("Converts Clipper2 Paths64 back to closed BHoM Polylines: unscales them and maps them from the global XY plane back to the plane of the original geometry with the inverse of the orientation.")]
         [Input("solution", "The Clipper2 Paths64 solution to convert.")]
-        [Input("orientation", "The transformation matrix used to orient the geometry.")]
-        [Input("scale", "Scale factor for coordinate precision. Default is 1e6.")]
+        [Input("orientation", "The transformation matrix that oriented the original geometry to the global XY plane before it was converted to Clipper2 paths.")]
+        [Input("scale", "Scale factor the geometry was multiplied by when converted to Clipper2 paths. Default is 1e6.")]
         [Output("polylines", "List of closed BHoM Polylines transformed back to the original coordinate system.")]
         public static List<Polyline> ToPolylines(this Paths64 solution, TransformMatrix orientation, double scale = 1e6)
         {

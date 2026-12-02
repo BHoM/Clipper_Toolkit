@@ -20,9 +20,11 @@
  * along with this code. If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
  */
 
+using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace BH.Engine.Clipper
 {
@@ -32,9 +34,12 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        //Sorted parameters along the line where it meets the reference lines, including both ends of the line (0 and 1). Computed in the XY plane, Z coordinates are ignored.
-        //A reference line meets the line where it crosses it or where one of its ends lies within tolerance of it, so reference lines running along the line split it at their ends.
-        //If stopAtFirst is true, the search stops at the first parameter found between the ends of the line, and the parameters are not sorted.
+        [Description("Finds the parameters along a line at which it meets a set of reference lines. Computed in the XY plane, Z coordinates are ignored. A reference line meets the line where it crosses it or where one of its ends lies within tolerance of it, so reference lines running along the line split it at their ends.")]
+        [Input("lineOnXY", "The line to find the parameters along.")]
+        [Input("refLines", "The reference lines to intersect the line with.")]
+        [Input("tolerance", "Distance tolerance within which an end of a reference line counts as lying on the line.")]
+        [Input("stopAtFirst", "If true, the search stops at the first parameter found between the ends of the line, and the parameters are not sorted.")]
+        [Output("parameters", "Normalised parameters along the line, always including 0 and 1 for its ends. A parameter is repeated where several reference lines meet the line at the same point. Sorted unless stopAtFirst is true.")]
         public static List<double> IntersectionParameters(this Line lineOnXY, List<Line> refLines, double tolerance, bool stopAtFirst = false)
         {
             List<double> parameters = new List<double> { 0, 1 };

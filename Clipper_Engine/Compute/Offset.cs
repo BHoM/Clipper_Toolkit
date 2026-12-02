@@ -37,12 +37,13 @@ namespace BH.Engine.Clipper
         /****               Public Methods              ****/
         /***************************************************/
 
-        [Description("Offset a curve by the given distance (using Clipper http://www.angusj.com/delphi/clipper.php). Method only works for closed, planar polylines.")]
-        [Input("polyline", "A BHoM Polyline representing the curve to offset.")]
-        [Input("distance", "The distance by which to offset the curve (-Ve is inwards).")]
-        [Input("plane", "If null, processing is in 2D (the plane is fitted from the polyline). If not null, 3D geometry is processed using this plane.")]
+        [Description("Offsets a closed polyline by the given distance using Clipper2. Corners are mitred, except very sharp ones, which are squared off.")]
+        [Input("polyline", "The closed polyline to offset.")]
+        [Input("distance", "The distance by which to offset the polyline. Positive values offset outwards and negative values inwards, regardless of the direction of the polyline.")]
+        [Input("plane", "If null, the plane is fitted from the polyline. If not null, the polyline is projected onto this plane along its normal before the offset.")]
         [Input("tolerance", "Tolerance to be used for planarity and closedness checks as well as for offset computations.")]
-        [Output("polylines", "Input polylines after offset.")]
+        [Output("polylines", "Closed polylines resulting from the offset. An inward offset can split the polyline into several ones or remove it entirely. The input polyline if the distance is zero, null if the polyline is invalid.")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static List<Polyline> Offset(this Polyline polyline, double distance = 0, Plane plane = null, double tolerance = Tolerance.Distance)
         {
             if (polyline == null)

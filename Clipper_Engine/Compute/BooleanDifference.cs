@@ -37,12 +37,13 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Perform a boolean difference operation between a main region and a list of reference regions using Clipper2. Reference regions that are open or do not lie on the subject plane are skipped, and the subject is kept.")]
+        [Description("Performs a boolean difference operation between a main region and a list of reference regions using Clipper2. Open reference regions are ignored, and so are reference regions not lying on the plane fitted from the main region if no plane is provided.")]
         [Input("region", "The main closed polyline region to subtract from.")]
-        [Input("refRegions", "List of reference polylines to subtract from the main region. Open regions and regions off the subject plane are ignored.")]
-        [Input("plane", "If null, processing is in 2D (the plane is fitted from the main region). If not null, 3D geometry is processed using this plane.")]
+        [Input("refRegions", "List of closed polylines to subtract from the main region.")]
+        [Input("plane", "If null, the plane is fitted from the main region and reference regions that do not lie on it are ignored. If not null, all geometry is projected onto this plane along its normal before the operation.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision. Default is Tolerance.Distance.")]
-        [Output("result", "List of polylines representing the difference (main region minus reference regions).")]
+        [Output("result", "List of closed polylines representing the difference (main region minus reference regions). Holes are returned as separate polylines alongside the outer boundaries. A copy of the main region if there is nothing to subtract, null if the main region or the list of reference regions is invalid.")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static List<Polyline> BooleanDifference(this Polyline region, List<Polyline> refRegions, Plane plane = null, double tolerance = Tolerance.Distance)
         {
             if (region?.ControlPoints == null || region.ControlPoints.Count < 3 || region.ControlPoints.Any(x => x == null) || refRegions == null)

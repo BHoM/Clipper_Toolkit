@@ -36,12 +36,13 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Perform a boolean intersection operation between two polylines using Clipper2.")]
-        [Input("poly1", "The first polyline for intersection.")]
-        [Input("poly2", "The second polyline for intersection.")]
-        [Input("plane", "If null, processing is in 2D (the plane is fitted from the first polyline). If not null, 3D geometry is processed using this plane.")]
+        [Description("Performs a boolean intersection operation between two closed polylines using Clipper2.")]
+        [Input("poly1", "The first closed polyline for intersection.")]
+        [Input("poly2", "The second closed polyline for intersection.")]
+        [Input("plane", "If null, the plane is fitted from the first polyline and the second polyline needs to lie on it. If not null, both polylines are projected onto this plane along its normal before the operation.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision. Default is Tolerance.Distance.")]
-        [Output("result", "List of polylines representing the intersection of the two input polylines.")]
+        [Output("result", "List of closed polylines representing the intersection of the two input polylines. Holes are returned as separate polylines alongside the outer boundaries. Empty if either polyline is open, null if the polylines are invalid or not coplanar.")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static List<Polyline> BooleanIntersection(this Polyline poly1, Polyline poly2, Plane plane = null, double tolerance = Tolerance.Distance)
         {
             if (poly1 == null || poly2 == null || poly1.ControlPoints.Count < 3 || poly2.ControlPoints.Count < 3)

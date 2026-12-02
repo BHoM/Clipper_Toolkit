@@ -42,7 +42,7 @@ namespace BH.Engine.Clipper
         [Input("lines", "Lines to check against the region.")]
         [Input("plane", "If null, the plane is fitted from the region and lines that do not lie on it do not overlap it. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "Whether a line that only touches or runs along the boundary of the region counts. If false, some part of the line needs to lie strictly inside the region.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
+        [Input("tolerance", "Distance tolerance for the planarity checks. Geometry within this distance of the boundary of the region is considered to lie on it.")]
         [Output("intersectsOrContains", "One value per input line, in input order: true if the line intersects or is contained within the region. All values are false if the region is invalid.")]
         public static IEnumerable<bool> IntersectsOrContains(this Polyline region, IEnumerable<Line> lines, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
@@ -93,10 +93,10 @@ namespace BH.Engine.Clipper
 
         [Description("Checks, for each reference polyline, whether it overlaps a closed polyline region: crosses it, is contained within it or contains it.")]
         [Input("region", "The closed polyline region to test against.")]
-        [Input("refRegions", "Closed polylines to check against the region.")]
+        [Input("refRegions", "Closed polylines to check against the region. Open polylines do not overlap it.")]
         [Input("plane", "If null, the plane is fitted from the region and reference polylines that do not lie on it do not overlap it. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "Whether a reference polyline that only touches the boundary of the region counts. If false, the interiors of the two regions need to overlap.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision. If acceptOnEdge is false, overlaps narrower than twice the tolerance are ignored.")]
+        [Input("tolerance", "Distance tolerance for the planarity checks. Geometry within this distance of the boundary of the region is considered to lie on it. If acceptOnEdge is false, overlaps narrower than twice the tolerance are ignored.")]
         [Output("intersectsOrContains", "One value per input reference polyline, in input order: true if it overlaps the region. All values are false if the region is invalid.")]
         public static IEnumerable<bool> IntersectsOrContains(this Polyline region, IEnumerable<Polyline> refRegions, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
@@ -187,6 +187,15 @@ namespace BH.Engine.Clipper
         /****              Private methods              ****/
         /***************************************************/
 
+        [Description("Checks whether a line intersects a region or is contained within it, all on the global XY plane.")]
+        [Input("regionPath", "The region as a scaled Clipper2 path.")]
+        [Input("regionBox", "Bounding box of the region on the global XY plane.")]
+        [Input("edgesOnXY", "Edges of the region on the global XY plane, including the closing edge.")]
+        [Input("lineOnXY", "The line to check, on the global XY plane.")]
+        [Input("acceptOnEdge", "Whether a line that only touches or runs along the boundary of the region counts. If false, some part of the line needs to lie strictly inside the region.")]
+        [Input("scale", "Scale factor the region path was created with.")]
+        [Input("tolerance", "Distance tolerance within which geometry is considered to lie on the boundary of the region.")]
+        [Output("intersectsOrContains", "True if the line intersects or is contained within the region.")]
         private static bool IntersectsOrContainsOnXY(this Path64 regionPath, BoundingBox regionBox, List<Line> edgesOnXY, Line lineOnXY, bool acceptOnEdge, double scale, double tolerance)
         {
             Point start = lineOnXY.Start;

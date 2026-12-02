@@ -36,11 +36,12 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Perform a boolean union operation between multiple polylines using Clipper2.")]
-        [Input("polylines", "List of polylines to union together.")]
-        [Input("plane", "If null, processing is in 2D (the plane is fitted from the first polyline). If not null, 3D geometry is processed using this plane.")]
+        [Description("Performs a boolean union operation between multiple closed polylines using Clipper2. Open polylines are ignored.")]
+        [Input("polylines", "List of closed polylines to union together.")]
+        [Input("plane", "If null, the plane is fitted from the first closed polyline and all other polylines need to lie on it. If not null, all polylines are projected onto this plane along its normal before the operation.")]
         [Input("tolerance", "Tolerance for planarity checks and numerical precision. Default is Tolerance.Distance.")]
-        [Output("result", "List of polylines representing the union of all input polylines.")]
+        [Output("result", "List of closed polylines representing the union of all closed input polylines. Holes are returned as separate polylines alongside the outer boundaries. Empty if the polylines are invalid or not coplanar.")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static List<Polyline> BooleanUnion(this List<Polyline> polylines, Plane plane = null, double tolerance = Tolerance.Distance)
         {
             if (polylines == null || polylines.Count == 0)

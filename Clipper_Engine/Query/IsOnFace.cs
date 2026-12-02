@@ -40,7 +40,7 @@ namespace BH.Engine.Clipper
         [Input("points", "Points that are potentially on the planar surface.")]
         [Input("surface", "A planar surface with polyline boundaries that can have inner boundaries/holes.")]
         [Input("plane", "If null, the points need to lie in the plane of the surface and within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("tolerance", "Distance tolerance for the planarity and containment checks.")]
+        [Input("tolerance", "Distance tolerance for the planarity and containment checks. Points within this distance of a boundary are considered to lie on it.")]
         [Output("isOnFace", "One value per input point, in input order: true if the point is inside the outer boundary and not inside a hole. All values are false if the surface is invalid.")]
         public static IEnumerable<bool> IsOnFace(this IEnumerable<Point> points, PlanarSurface surface, Plane plane = null, double tolerance = Tolerance.Distance)
         {
@@ -72,7 +72,7 @@ namespace BH.Engine.Clipper
         [Input("outer", "Closed polyline defining the outer boundary of the face.")]
         [Input("inner", "Closed polylines defining the holes of the face.")]
         [Input("plane", "If null, the points and the holes need to lie in the plane of the outer region, and the points within its boundaries. If not null, all geometry is projected onto this plane along its normal before the check.")]
-        [Input("tolerance", "Distance tolerance for the planarity and containment checks.")]
+        [Input("tolerance", "Distance tolerance for the planarity and containment checks. Points within this distance of a boundary are considered to lie on it.")]
         [Output("isOnFace", "One value per input point, in input order: true if the point is inside the outer region and not inside a hole. All values are false if the outer region or any of the holes is invalid.")]
         public static IEnumerable<bool> IsOnFace(this IEnumerable<Point> points, Polyline outer, List<Polyline> inner, Plane plane = null, double tolerance = Tolerance.Distance)
         {

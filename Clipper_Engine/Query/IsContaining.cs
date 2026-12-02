@@ -42,9 +42,10 @@ namespace BH.Engine.Clipper
         [Input("points", "Points to check for containment within the region.")]
         [Input("plane", "If null, the plane is fitted from the region and points that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "Whether to consider points on the boundary of the region as contained.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
+        [Input("tolerance", "Distance tolerance for the planarity checks. Points within this distance of the boundary of the region are considered to lie on it.")]
         [Output("contains", "One value per input point, in input order: true if the point is contained within the region. All values are false if the region is invalid.")]
         [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Point>, BH.oM.Geometry.Plane, System.Boolean, System.Double)")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Point> points, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
             if (points == null)
@@ -97,7 +98,7 @@ namespace BH.Engine.Clipper
         [Input("lines", "Lines to check for containment within the region.")]
         [Input("plane", "If null, the plane is fitted from the region and lines that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "Whether to consider a line touching or running along the boundary of the region as contained.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
+        [Input("tolerance", "Distance tolerance for the planarity checks. Geometry within this distance of the boundary of the region is considered to lie on it.")]
         [Output("contains", "One value per input line, in input order: true if the whole line is contained within the region. All values are false if the region is invalid.")]
         public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Line> lines, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
@@ -153,14 +154,17 @@ namespace BH.Engine.Clipper
 
         /***************************************************/
 
-        [Description("Checks, for each reference polyline, whether it is fully contained within a closed polyline region, using Clipper2 for efficient polygon-in-polygon testing.")]
+        [Description("Checks, for each reference polyline, whether it is fully contained within a closed polyline region.")]
         [Input("region", "The closed polyline region to test against.")]
-        [Input("refRegions", "Closed polylines to check for containment within the region.")]
+        [Input("refRegions", "Closed polylines to check for containment within the region. Open polylines are not contained.")]
         [Input("plane", "If null, the plane is fitted from the region and reference polylines that do not lie on it are not contained. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "If false, a reference polyline must lie strictly inside the region: touching the boundary of the region makes it not contained.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision.")]
+        [Input("tolerance", "Distance tolerance for the planarity checks. Geometry within this distance of the boundary of the region is considered to lie on it.")]
         [Output("contains", "One value per input reference polyline, in input order: true if it is fully contained within the region. All values are false if the region is invalid.")]
         [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Polyline>, BH.oM.Geometry.Plane, System.Double)")]
+        [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, BH.oM.Geometry.Polyline, BH.oM.Geometry.Plane, System.Double)")]
+        [PreviousInputNames("refRegions", "refRegion")]
+        [PreviousInputNames("plane", "curvePlane")]
         public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Polyline> refRegions, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
             if (refRegions == null)
@@ -217,8 +221,15 @@ namespace BH.Engine.Clipper
         /****              Private methods              ****/
         /***************************************************/
 
-        //Points within tolerance of the boundary are classified with tolerance, because rounding to the Clipper2 integer grid moves points lying on diagonal edges inside or outside.
-        //Points further than tolerance from the boundary are classified by Clipper2.
+        [Description("Checks whether a point is contained within a region, all on the global XY plane. Points within tolerance of the boundary are classified with tolerance, because rounding to the Clipper2 integer grid moves points lying on diagonal edges inside or outside. Points further than tolerance from the boundary are classified by Clipper2.")]
+        [Input("regionPath", "The region as a scaled Clipper2 path.")]
+        [Input("regionBox", "Bounding box of the region on the global XY plane.")]
+        [Input("edgesOnXY", "Edges of the region on the global XY plane, including the closing edge.")]
+        [Input("pointOnXY", "The point to check, on the global XY plane.")]
+        [Input("acceptOnEdge", "Whether to consider a point on the boundary of the region as contained.")]
+        [Input("scale", "Scale factor the region path was created with.")]
+        [Input("tolerance", "Distance tolerance within which a point is considered to lie on the boundary of the region.")]
+        [Output("contains", "True if the point is contained within the region.")]
         private static bool IsContainingOnXY(this Path64 regionPath, BoundingBox regionBox, List<Line> edgesOnXY, Point pointOnXY, bool acceptOnEdge, double scale, double tolerance)
         {
             double x = pointOnXY.X;
@@ -255,7 +266,15 @@ namespace BH.Engine.Clipper
 
         /***************************************************/
 
-        //Checks whether a line with both of its ends contained in the region does not leave the region between them.
+        [Description("Checks whether a line with both of its ends contained within a region stays within the region between them, all on the global XY plane.")]
+        [Input("regionPath", "The region as a scaled Clipper2 path.")]
+        [Input("regionBox", "Bounding box of the region on the global XY plane.")]
+        [Input("edgesOnXY", "Edges of the region on the global XY plane, including the closing edge.")]
+        [Input("lineOnXY", "The line to check, on the global XY plane. Both of its ends need to be contained within the region, with the same acceptOnEdge.")]
+        [Input("acceptOnEdge", "Whether to consider a line touching or running along the boundary of the region as contained.")]
+        [Input("scale", "Scale factor the region path was created with.")]
+        [Input("tolerance", "Distance tolerance within which geometry is considered to lie on the boundary of the region.")]
+        [Output("contains", "True if the line stays within the region between its ends.")]
         private static bool IsContainingOnXY(this Path64 regionPath, BoundingBox regionBox, List<Line> edgesOnXY, Line lineOnXY, bool acceptOnEdge, double scale, double tolerance)
         {
             //Ends strictly inside and no contact with the boundary between them means the line stays inside.
@@ -269,8 +288,11 @@ namespace BH.Engine.Clipper
 
         /***************************************************/
 
-        //Midpoints of the pieces of the line between consecutive split parameters, skipping pieces shorter than the tolerance.
-        //Yielded lazily, so that the consumer can stop at the first midpoint that decides.
+        [Description("Finds the midpoints of the pieces of a line between consecutive split parameters, skipping pieces not longer than the tolerance. The midpoints are yielded lazily, so that the consumer can stop at the first one that decides.")]
+        [Input("line", "The line to find the piece midpoints of.")]
+        [Input("parameters", "Sorted normalised parameters splitting the line, including 0 and 1 for its ends.")]
+        [Input("tolerance", "Pieces not longer than this distance are skipped.")]
+        [Output("midPoints", "Midpoints of the pieces of the line longer than the tolerance.")]
         private static IEnumerable<Point> PieceMidPoints(this Line line, List<double> parameters, double tolerance)
         {
             double sx = line.Start.X;
