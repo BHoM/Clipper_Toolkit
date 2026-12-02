@@ -64,8 +64,9 @@ namespace BH.Engine.Clipper
                 }
 
                 //Clipper2 paths are implicitly closed, so the first point needs repeating at the end, unless a degenerate path already ends within one grid unit of it.
-                long dx = path[0].X - path[path.Count - 1].X;
-                long dy = path[0].Y - path[path.Count - 1].Y;
+                //Squared in double, as squaring a long overflows for edges longer than about 3e9 grid units.
+                double dx = path[0].X - path[path.Count - 1].X;
+                double dy = path[0].Y - path[path.Count - 1].Y;
                 if (dx * dx + dy * dy > 1)
                     points.Add(new Point { X = points[0].X, Y = points[0].Y, Z = points[0].Z });
                 result.Add(new Polyline { ControlPoints = points });

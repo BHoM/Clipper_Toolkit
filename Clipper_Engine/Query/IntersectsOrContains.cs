@@ -96,7 +96,7 @@ namespace BH.Engine.Clipper
         [Input("refRegions", "Closed polylines to check against the region.")]
         [Input("plane", "If null, the plane is fitted from the region and reference polylines that do not lie on it do not overlap it. If not null, all geometry is projected onto this plane along its normal before the check.")]
         [Input("acceptOnEdge", "Whether a reference polyline that only touches the boundary of the region counts. If false, the interiors of the two regions need to overlap.")]
-        [Input("tolerance", "Tolerance for planarity checks and numerical precision. Overlaps with an area smaller than the square of the tolerance are ignored.")]
+        [Input("tolerance", "Tolerance for planarity checks and numerical precision. If acceptOnEdge is false, overlaps narrower than twice the tolerance are ignored.")]
         [Output("intersectsOrContains", "One value per input reference polyline, in input order: true if it overlaps the region. All values are false if the region is invalid.")]
         public static IEnumerable<bool> IntersectsOrContains(this Polyline region, IEnumerable<Polyline> refRegions, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
@@ -169,8 +169,16 @@ namespace BH.Engine.Clipper
                 Paths64 overlap = new Paths64();
                 clipper.Execute(ClipType.Intersection, FillRule.NonZero, overlap);
 
-                //Area of the scaled paths is in units of tolerance squared, so 1 is the smallest overlap that counts.
-                yield return Math.Abs(Clipper2Lib.Clipper.Area(overlap)) > 1;
+                if (overlap.Count == 0)
+                {
+                    yield return false;
+                    continue;
+                }
+
+                //The overlap is shrunk by the tolerance (1 grid unit), so slivers narrower than twice the tolerance do not count.
+                //Those come from regions touching within tolerance and from rounding to the Clipper2 integer grid along shared edges.
+                Paths64 overlapCore = Clipper2Lib.Clipper.InflatePaths(overlap, -1, JoinType.Miter, EndType.Polygon);
+                yield return Math.Abs(Clipper2Lib.Clipper.Area(overlapCore)) > 0;
             }
         }
 
