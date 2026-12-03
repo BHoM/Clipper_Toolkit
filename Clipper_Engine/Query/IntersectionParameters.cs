@@ -31,7 +31,7 @@ namespace BH.Engine.Clipper
     public static partial class Query
     {
         /***************************************************/
-        /****              Public methods               ****/
+        /****              Private methods              ****/
         /***************************************************/
 
         [Description("Finds the parameters along a line at which it meets a set of reference lines. Computed in the XY plane, Z coordinates are ignored. A reference line meets the line where it crosses it or where one of its ends lies within tolerance of it, so reference lines running along the line split it at their ends.")]
@@ -40,7 +40,7 @@ namespace BH.Engine.Clipper
         [Input("tolerance", "Distance tolerance within which an end of a reference line counts as lying on the line.")]
         [Input("stopAtFirst", "If true, the search stops at the first parameter found between the ends of the line, and the parameters are not sorted.")]
         [Output("parameters", "Normalised parameters along the line, always including 0 and 1 for its ends. A parameter is repeated where several reference lines meet the line at the same point. Sorted unless stopAtFirst is true.")]
-        public static List<double> IntersectionParameters(this Line lineOnXY, List<Line> refLines, double tolerance, bool stopAtFirst = false)
+        private static List<double> IntersectionParameters(this Line lineOnXY, List<Line> refLines, double tolerance, bool stopAtFirst = false)
         {
             List<double> parameters = new List<double> { 0, 1 };
 
