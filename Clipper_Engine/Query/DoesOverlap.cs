@@ -23,7 +23,6 @@
 using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
-using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 
@@ -47,8 +46,7 @@ namespace BH.Engine.Clipper
             if (poly1 == null || poly2 == null || poly1.ControlPoints.Count < 3 || poly2.ControlPoints.Count < 3 || !poly1.IsClosed(tolerance) || !poly2.IsClosed(tolerance))
                 return false;
 
-            //Same check as the interior overlap of IntersectsOrContains, which ignores slivers from touching within tolerance and from rounding to the Clipper2 integer grid.
-            return poly1.IntersectsOrContains(new List<Polyline> { poly2 }, plane, false, tolerance).First();
+            return poly1.BooleanIntersection(poly2, plane, tolerance).Any();
         }
 
         /***************************************************/
