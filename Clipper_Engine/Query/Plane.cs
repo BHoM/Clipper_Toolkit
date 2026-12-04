@@ -20,52 +20,45 @@
  * along with this code. If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.      
  */
 
+using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
-using BH.oM.Geometry.CoordinateSystem;
 using System.ComponentModel;
 using System.Linq;
 
-namespace BH.Engine.Geometry.Clipper
+namespace BH.Engine.Clipper
 {
-    public static partial class Modify
+    public static partial class Query
     {
         /***************************************************/
-        /****               Public Methods              ****/
+        /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Finds a transform matrix that orients a planar polyline to the global XY plane.")]
-        [Input("planarCurve", "A BHoM Polyline representing the planar curve to orient.")]
-        [Input("plane", "A BHoM Plane representing the plane in which the polyline lies.")]
-        [Input("tolerance", "Tolerance to be used for computations.")]
-        [Output("orientationMatrix", "A BHoM TransformMatrix that orients the polyline to the global XY plane.")]
-        public static TransformMatrix OrientationToGlobalXY(this Polyline planarCurve, Plane plane, double tolerance)
+        [Description("Fits a plane to a region and checks that all of its control points lie on it. Records an error and returns null if the region is singular (no plane can be fitted) or nonplanar.")]
+        [Input("region", "Polyline region to fit the plane to.")]
+        [Input("tolerance", "Distance tolerance used to fit the plane and to check that all control points lie on it.")]
+        [Output("plane", "Plane of the region, or null if the region is singular or nonplanar.")]
+        public static Plane Plane(this Polyline region, double tolerance = Tolerance.Distance)
         {
-            double sqTol = tolerance * tolerance;
+            if (region?.ControlPoints == null)
+                return null;
 
-            Vector x = null;
-            Point first = planarCurve.ControlPoints[0];
-            foreach (Point second in planarCurve.ControlPoints.Skip(1))
+            Plane plane = region.FitPlane(tolerance);
+            if (plane == null)
             {
-                if (first.SquareDistance(second) > sqTol)
-                {
-                    x = (second - first).Normalise();
-                    break;
-                }
-            }
-
-            if (x == null)
-            {
-                Base.Compute.RecordError("Polyline is degenerate (all points are coincident).");
+                Base.Compute.RecordError("The input region is singular, so a plane could not be fitted to it.");
                 return null;
             }
 
-            Vector y = plane.Normal.CrossProduct(x);
-            Cartesian cs = new Cartesian(plane.Origin, x, y, plane.Normal);
-            return cs.OrientationMatrix(new Cartesian());
+            if (region.ControlPoints.Any(x => !x.IsInPlane(plane, tolerance)))
+            {
+                Base.Compute.RecordError("The input region is nonplanar.");
+                return null;
+            }
+
+            return plane;
         }
 
         /***************************************************/
     }
 }
-

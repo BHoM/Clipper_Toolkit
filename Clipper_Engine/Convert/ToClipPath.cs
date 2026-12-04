@@ -34,7 +34,7 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Convert a BHoM Polyline to a Clipper2 Path64 with scaling for precision.")]
+        [Description("Convert a BHoM Polyline to a Clipper2 Path64 with scaling for precision. Only the X and Y coordinates are used, Z is ignored.")]
         [Input("pLine", "The BHoM Polyline to convert.")]
         [Input("scale", "Scale factor for coordinate precision. Default is 1e6.")]
         [Output("path64", "The Clipper2 Path64 representation of the input polyline.")]
