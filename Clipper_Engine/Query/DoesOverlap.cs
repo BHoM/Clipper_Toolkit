@@ -24,6 +24,7 @@ using BH.Engine.Geometry;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using System.ComponentModel;
+using System.Linq;
 
 namespace BH.Engine.Clipper
 {
@@ -33,22 +34,21 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Transform a polyline to the global XY plane and remove the last point for Clipper2 compatibility.")]
-        [Input("pLine", "The polyline to transform and open.")]
-        [Input("orientation", "The transformation matrix to apply.")]
-        [Output("polyline", "The transformed polyline with the last point removed for Clipper2.")]
-        public static Polyline OpenPolylineOnXY(this Polyline pLine, TransformMatrix orientation, double tolerance = Tolerance.Distance)
+        [Description("Checks if the areas enclosed by two closed polylines overlap, including the case of one polyline containing the other. Polylines touching only along their boundaries do not overlap.")]
+        [Input("poly1", "First closed polyline.")]
+        [Input("poly2", "Second closed polyline.")]
+        [Input("plane", "If null, the plane is fitted from the first polyline and both polylines must lie on it. If not null, all geometry is projected onto this plane along its normal before the check.")]
+        [Input("tolerance", "Distance tolerance. Overlaps narrower than twice the tolerance are ignored, so polylines touching within tolerance do not overlap.")]
+        [Output("overlaps", "True if the areas enclosed by the polylines overlap. False if either polyline is open or invalid.")]
+        public static bool DoesOverlap(this Polyline poly1, Polyline poly2, Plane plane = null, double tolerance = Tolerance.Distance)
         {
-            Polyline pLineOnXY = pLine.Transform(orientation);
+            //Open polylines don't enclose any area, so they can't overlap.
+            if (poly1 == null || poly2 == null || poly1.ControlPoints.Count < 3 || poly2.ControlPoints.Count < 3 || !poly1.IsClosed(tolerance) || !poly2.IsClosed(tolerance))
+                return false;
 
-            // Exclude the last point because Clipper2 expects the polygon to be implicitly closed (without identical start & end points)
-            if (pLineOnXY.IsClosed(tolerance))
-                pLineOnXY.ControlPoints.RemoveAt(pLineOnXY.ControlPoints.Count - 1);
-
-            return pLineOnXY;
+            return poly1.BooleanIntersection(poly2, plane, tolerance).Any();
         }
 
         /***************************************************/
     }
 }
-
