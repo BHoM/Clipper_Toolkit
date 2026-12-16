@@ -1,6 +1,6 @@
 /*
  * This file is part of the Buildings and Habitats object Model (BHoM)
- * Copyright (c) 2015 - 2026, the respective contributors. All rights reserved.
+ * Copyright (c) 2015 - 2027, the respective contributors. All rights reserved.
  *
  * Each contributor holds copyright over their respective contributions.
  * The project versioning (Git) records all such contribution source information.
@@ -38,7 +38,6 @@ namespace BH.Engine.Clipper
         [Input("orientation", "The transformation matrix that orients the plane of the geometry to the global XY plane.")]
         [Input("tolerance", "Distance tolerance used to check whether the polyline is closed.")]
         [Output("polyline", "The polyline on the global XY plane, without its last point if it is closed.")]
-        [PreviousVersion("10.0", "BH.Engine.Clipper.Query.OpenPolylineOnXY(BH.oM.Geometry.Polyline, BH.oM.Geometry.TransformMatrix, System.Double)")]
         public static Polyline PrepareForClipper(this Polyline pLine, TransformMatrix orientation, double tolerance = Tolerance.Distance)
         {
             Polyline pLineOnXY = pLine.Transform(orientation);
@@ -82,3 +81,4 @@ namespace BH.Engine.Clipper
         /***************************************************/
     }
 }
+
