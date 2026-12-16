@@ -40,7 +40,6 @@ namespace BH.Engine.Clipper
         [Input("plane", "A BHoM Plane to orient to the global XY plane.")]
         [Input("tolerance", "Distance tolerance used to decide whether two control points project onto the same point of the plane.")]
         [Output("orientationMatrix", "A BHoM TransformMatrix that orients the plane to the global XY plane. Null if the polyline or the plane is invalid, or if all control points project onto the same point of the plane.")]
-        [PreviousVersion("10.0", "BH.Engine.Geometry.Clipper.Modify.OrientationToGlobalXY(BH.oM.Geometry.Polyline, BH.oM.Geometry.Plane, System.Double)")]
         public static TransformMatrix OrientationToGlobalXY(this Polyline planarCurve, Plane plane, double tolerance)
         {
             if (planarCurve?.ControlPoints == null || planarCurve.ControlPoints.Count < 2)

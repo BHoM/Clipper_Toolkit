@@ -44,7 +44,6 @@ namespace BH.Engine.Clipper
         [Input("acceptOnEdge", "Whether to consider points on the boundary of the region as contained.")]
         [Input("tolerance", "Distance tolerance for the planarity checks. Points within this distance of the boundary of the region are considered to lie on it.")]
         [Output("contains", "One value per input point, in input order: true if the point is contained within the region. All values are false if the region is invalid.")]
-        [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Point>, BH.oM.Geometry.Plane, System.Boolean, System.Double)")]
         [PreviousInputNames("plane", "curvePlane")]
         public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Point> points, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
         {
@@ -161,8 +160,6 @@ namespace BH.Engine.Clipper
         [Input("acceptOnEdge", "If false, a reference polyline must lie strictly inside the region: touching the boundary of the region makes it not contained.")]
         [Input("tolerance", "Distance tolerance for the planarity checks. Geometry within this distance of the boundary of the region is considered to lie on it.")]
         [Output("contains", "One value per input reference polyline, in input order: true if it is fully contained within the region. All values are false if the region is invalid.")]
-        [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, System.Collections.Generic.List<BH.oM.Geometry.Polyline>, BH.oM.Geometry.Plane, System.Double)")]
-        [PreviousVersion("10.0", "BH.Engine.Clipper.Compute.IsContaining(BH.oM.Geometry.Polyline, BH.oM.Geometry.Polyline, BH.oM.Geometry.Plane, System.Double)")]
         [PreviousInputNames("refRegions", "refRegion")]
         [PreviousInputNames("plane", "curvePlane")]
         public static IEnumerable<bool> IsContaining(this Polyline region, IEnumerable<Polyline> refRegions, Plane plane = null, bool acceptOnEdge = true, double tolerance = Tolerance.Distance)
