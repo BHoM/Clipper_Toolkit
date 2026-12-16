@@ -34,7 +34,7 @@ namespace BH.Engine.Clipper
         /****              Public methods               ****/
         /***************************************************/
 
-        [Description("Convert a BHoM Point to a Clipper2 Point64 with scaling for precision.")]
+        [Description("Convert a BHoM Point to a Clipper2 Point64 with scaling for precision. Only the X and Y coordinates are used, Z is ignored.")]
         [Input("point", "The BHoM Point to convert.")]
         [Input("scale", "Scale factor for coordinate precision.")]
         [Output("point64", "The Clipper2 Point64 representation of the input point.")]

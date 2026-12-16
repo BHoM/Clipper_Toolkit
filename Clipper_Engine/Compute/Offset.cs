@@ -21,7 +21,7 @@
  */
 
 using BH.Engine.Geometry;
-using BH.Engine.Geometry.Clipper;
+using BH.Engine.Clipper;
 using BH.oM.Base.Attributes;
 using BH.oM.Geometry;
 using Clipper2Lib;
@@ -37,13 +37,14 @@ namespace BH.Engine.Clipper
         /****               Public Methods              ****/
         /***************************************************/
 
-        [Description("Offset a curve by the given distance (using Clipper http://www.angusj.com/delphi/clipper.php). Method only works for closed, planar polylines.")]
-        [Input("polyline", "A BHoM Polyline representing the curve to offset.")]
-        [Input("distance", "The distance by which to offset the curve (-Ve is inwards).")]
-        [Input("curvePlane", "Optional plane for the geometry. If null, will be fitted from the polyline.")]
+        [Description("Offsets a closed polyline by the given distance using Clipper2. Corners are mitred, except very sharp ones, which are squared off.")]
+        [Input("polyline", "The closed polyline to offset.")]
+        [Input("distance", "The distance by which to offset the polyline. Positive values offset outwards and negative values inwards, regardless of the direction of the polyline.")]
+        [Input("plane", "If null, the plane is fitted from the polyline. If not null, the polyline is projected onto this plane along its normal before the offset.")]
         [Input("tolerance", "Tolerance to be used for planarity and closedness checks as well as for offset computations.")]
-        [Output("polylines", "Input polylines after offset.")]
-        public static List<Polyline> Offset(this Polyline polyline, double distance = 0, Plane curvePlane = null, double tolerance = Tolerance.Distance)
+        [Output("polylines", "Closed polylines resulting from the offset. An inward offset can split the polyline into several ones or remove it entirely. The input polyline if the distance is zero, null if the polyline is invalid.")]
+        [PreviousInputNames("plane", "curvePlane")]
+        public static List<Polyline> Offset(this Polyline polyline, double distance = 0, Plane plane = null, double tolerance = Tolerance.Distance)
         {
             if (polyline == null)
                 return null;
@@ -57,23 +58,20 @@ namespace BH.Engine.Clipper
                 return null;
             }
 
-            if (curvePlane == null)
+            if (plane == null)
             {
-                curvePlane = polyline.FitPlane();
-                if (polyline.ControlPoints.Any(x => !x.IsInPlane(curvePlane, tolerance)))
-                {
-                    Base.Compute.RecordError("Clipper Offset method only works for planar polylines.");
+                plane = polyline.Plane(tolerance);
+                if (plane == null)
                     return null;
-                }
             }
 
             // Find orientation matrix to the global XY plane
-            TransformMatrix orientation = polyline.OrientationToGlobalXY(curvePlane, tolerance);
+            TransformMatrix orientation = polyline.OrientationToGlobalXY(plane, tolerance);
             if (orientation == null)
                 return null;
 
             // Transform polyline to XY plane and prepare for Clipper2
-            Polyline polylineOnXY = polyline.OpenPolylineOnXY(orientation);
+            Polyline polylineOnXY = polyline.PrepareForClipper(orientation, tolerance);
 
             // Scale is set to run the offset at a much larger scale for precision
             double scale = 1 / tolerance;
